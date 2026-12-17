@@ -1,0 +1,36 @@
+defaults:
+  - paths.yaml
+  - physics.yaml
+
+synthetic_data:
+  source_type: synthetic
+  manifest_train_val: "manifests/synthetic_train_val.csv"
+  manifest_schema: same_as_real_manifest
+  required_fields:
+    - sample_id
+    - split
+    - source_type
+    - setup_id
+    - target_state_id
+    - has_crystal
+    - noise_group
+    - video_path
+    - target_image_path
+    - target_s
+    - target_center_x
+    - target_center_y
+    - target_fft_path
+    - frame_count
+    - frame_window_start
+    - frame_window_length
+    - window_index
+  image_contract:
+    width: 1440
+    height: 1080
+    channels: 1
+    dtype: uint8
+    value_range: [0, 255]
+  split_contract:
+    clean_target_level_split: true
+    train_clean_targets: 80
+    val_clean_targets: 20

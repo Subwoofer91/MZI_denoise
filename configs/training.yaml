@@ -1,0 +1,369 @@
+defaults:
+- data_real.yaml
+- data_synthetic.yaml
+run:
+  name: full_training
+  run_root_pattern: run_{index:04d}
+  resume_from: null
+  save_source_snapshot: true
+  save_config_snapshot: true
+hardware:
+  profile: h200_4gpu
+  accelerator: NVIDIA H200
+  nodes: 1
+  gpus_per_node: 4
+  launcher: torchrun
+seed:
+  global: 42
+  numpy: 42
+  torch: 42
+  cuda: 42
+  dataloader: 42
+  crop: 42
+  deterministic: false
+distributed:
+  enabled: auto
+  backend: nccl
+  init_method: env://
+  find_unused_parameters: true
+  gradient_as_bucket_view: true
+  broadcast_buffers: false
+model:
+  name: unet_convlstm
+  input_frames: 100
+  input_channels: 1
+  output_channels: 1
+  depth: 5
+  channels:
+  - 32
+  - 64
+  - 128
+  - 256
+  - 512
+  conv_block:
+    convs_per_block: 2
+    kernel_size: 3
+    padding: 1
+    normalization: group_norm
+    activation: gelu
+    dropout: false
+    residual: false
+  downsample: stride_conv
+  upsample: bilinear_plus_conv
+  skip_fusion: concat_then_conv
+  output_activation: clamp_0_1
+  temporal:
+    f1: mean
+    f2:
+      type: convlstm
+      hidden_channels: 64
+      kernel_size: 3
+      layers: 1
+    f3:
+      type: convlstm
+      hidden_channels: 128
+      kernel_size: 3
+      layers: 1
+    f4:
+      type: sliding_biconvlstm
+      window_length: 75
+      stride: 1
+      windows: 26
+      forward_hidden_channels: 256
+      backward_hidden_channels: 256
+      fusion: mean_windows
+    f5:
+      type: sliding_biconvlstm
+      window_length: 75
+      stride: 1
+      windows: 26
+      forward_hidden_channels: 512
+      backward_hidden_channels: 512
+      fusion: mean_windows
+  gradient_checkpointing: true
+loss:
+  alpha: 1.0
+  beta_final:
+    default: 2.0
+    search:
+    - 0.5
+    - 1.0
+    - 2.0
+    - 5.0
+  gamma_final:
+    default: 0.2
+  normalize:
+    pixel: true
+    S: true
+    fft: true
+  pixel:
+    type: L1
+    charbonnier: false
+    huber: false
+    ssim: false
+  s:
+    type: relative_l2
+    train_eps: 1.0e-06
+    eval_eps: 1.0e-08
+  fft:
+    type: r2_fft_l1
+optimizer:
+  type: AdamW
+  betas:
+  - 0.9
+  - 0.999
+  eps: 1.0e-08
+  weight_decay: 0.0001
+learning_rate:
+  pretrain: 0.0001
+  finetune: 1.0e-05
+  final: 1.0e-06
+training:
+  batch_size:
+    per_device: 1
+    initial: 1
+    auto_tune: false
+    candidates:
+    - 1
+    - 2
+    - 4
+  gradient_accumulation:
+    enabled: true
+    target_global_batch: 4
+    target_effective_batch: 4
+  amp:
+    enabled: true
+    precision: bf16
+  gradient_clip:
+    enabled: true
+    max_norm: 1.0
+  dataloader:
+    num_workers: 4
+    pin_memory: true
+    persistent_workers: true
+    prefetch_factor: 2
+    drop_last: false
+phases:
+  phase_A:
+    dataset: synthetic
+    epochs: 20
+    lr: 0.0001
+    loss_terms:
+      pixel: true
+      fft: false
+      S: false
+    beta:
+      start: 0.0
+      final: 0.0
+      ramp_epochs: 0
+    gamma:
+      start: 0.0
+      final: 0.0
+      ramp_epochs: 0
+    noise_sampling:
+      global_only: 0.5
+      local_only: 0.5
+      combination: 0.0
+    sampler:
+      balanced: true
+    early_stop:
+      patience: 5
+      min_delta_relative: 0.01
+    monitor:
+      metric: val_pixel
+  phase_B:
+    dataset: synthetic
+    epochs: 20
+    lr: 0.0001
+    loss_terms:
+      pixel: true
+      fft: true
+      S: false
+    beta:
+      start: 0.0
+      final: 0.0
+      ramp_epochs: 0
+    gamma:
+      start: 0.0
+      final: 0.2
+      ramp_epochs: 5
+    noise_sampling_schedule:
+    - epoch_start: 0
+      epoch_end: 5
+      global_only: 0.4
+      local_only: 0.4
+      combination: 0.2
+    - epoch_start: 6
+      epoch_end: 20
+      global_only: 0.3
+      local_only: 0.3
+      combination: 0.4
+    early_stop:
+      patience: 5
+      min_delta_relative: 0.01
+    monitor:
+      weighted:
+        val_pixel: 0.7
+        val_fft: 0.3
+  phase_C:
+    dataset: synthetic
+    epochs: 40
+    lr: 0.0001
+    loss_terms:
+      pixel: true
+      fft: true
+      S: true
+    beta:
+      start: 0.0
+      final: 2.0
+      ramp_epochs: 5
+    gamma:
+      start: 0.2
+      final: 0.2
+      ramp_epochs: 0
+    noise_sampling_schedule:
+    - epoch_start: 0
+      epoch_end: 10
+      global_only: 0.25
+      local_only: 0.25
+      combination: 0.5
+    - epoch_start: 11
+      epoch_end: 40
+      original_distribution: true
+    early_stop:
+      patience: 8
+      min_delta_relative: 0.01
+    monitor:
+      weighted:
+        val_pixel: 0.3
+        val_S: 0.5
+        val_fft: 0.2
+  R1:
+    dataset: real
+    epochs: 20
+    lr: 1.0e-05
+    freeze:
+      encoder: true
+      temporal: true
+      decoder: false
+    loss_terms:
+      pixel: true
+      fft: true
+      S: true
+    early_stop:
+      patience: 5
+      min_delta_relative: 0.01
+    monitor:
+      metric: val_S
+  R2:
+    dataset: real
+    epochs: 20
+    lr:
+      decoder: 1.0e-05
+      temporal: 5.0e-06
+    unfreeze:
+      temporal:
+        F2: true
+        F3: true
+        F4: true
+        F5: true
+    early_stop:
+      patience: 5
+      min_delta_relative: 0.01
+    monitor:
+      metric: val_S
+    transition_to_R3:
+      metric: domain_gap
+      threshold: 2.0
+  R3:
+    dataset: real
+    stages:
+    - name: F1
+      epochs: 5
+      unfreeze:
+      - encoder_F1
+    - name: F2_F3
+      epochs: 5
+      unfreeze:
+      - encoder_F2
+      - encoder_F3
+    - name: F4_F5
+      epochs: 10
+      unfreeze:
+      - encoder_F4
+      - encoder_F5
+    lr:
+      pretrained_layers: 1.0e-06
+      newly_unfrozen_layers: 1.0e-06
+    new_layer_lr_multiplier: 0.1
+    early_stop:
+      patience: 5
+      min_delta_relative: 0.01
+    monitor:
+      metric: val_S
+  R4:
+    dataset: real
+    epochs: 10
+    lr: 1.0e-06
+    early_stop:
+      patience: 5
+      min_delta_relative: 0.005
+    monitor:
+      weighted:
+        val_pixel: 0.3
+        val_S: 0.5
+        val_fft: 0.2
+scheduler:
+  enabled: true
+  stage: R4
+  type: ReduceLROnPlateau
+  mode: min
+  factor: 0.5
+  patience: 3
+  threshold: 0.01
+  min_lr: 1.0e-07
+  monitor: val_metric
+evaluation:
+  baseline: input_window_mean
+  mae:
+    value_range:
+    - 0.0
+    - 1.0
+  ssim:
+    implementation: skimage.metrics.structural_similarity
+    window_size: 11
+    data_range: 1.0
+    gaussian_weights: true
+    sigma: 1.5
+  S:
+    eps: 1.0e-08
+    window_aggregation: median
+  best_model_selection:
+    image_quality_constraint:
+      enabled: true
+      max_mae_ratio: 1.05
+      min_ssim_ratio: 0.98
+    ranking_metric:
+      type: weighted_score
+      weights:
+        E_n: 0.6
+        E_S: 0.3
+        E_FFT: 0.1
+    tie_breaker:
+      enabled: true
+      relative_score_difference: 0.01
+      priority:
+      - E_n
+      - E_S
+      - SSIM
+      - MAE
+logging:
+  tensorboard: true
+  csv: true
+  jsonl: true
+  save_validation_artifacts:
+    predictions: true
+    baseline: true
+    error: true
+    S: true
+    FFT: true
