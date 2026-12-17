@@ -1,0 +1,50 @@
+defaults:
+  - paths.yaml
+  - physics.yaml
+
+data:
+  source_type: real
+  raw_real_dir: "raw/real"
+  derived_real_dir: "derived/real"
+  target_table: "derived/real/real_clean_targets.csv"
+  target_fft_dir: "derived/real/cache/target_fft"
+  manifest_train_val: "manifests/real_train_val.csv"
+  manifest_test: "manifests/real_test.csv"
+
+  setup_splits:
+    setup_01: train
+    setup_02: train
+    setup_03: val
+    setup_04_test: test
+
+  clean_target_states: [1, 2]
+  train_video_states: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+  test_video_states: [5, 6, 13, 14, 17, 18]
+  verification_video_states: [25, 26]
+  include_verification_videos: false
+
+  target_state_rule: odd_to_1_even_to_2
+  has_crystal_rule: even_state_ids
+  noise_groups:
+    global_only: [3, 4, 5, 6]
+    local_only: [7, 8, 13, 14, 19, 20]
+    combination: [9, 10, 11, 12, 15, 16, 17, 18, 21, 22, 23, 24]
+    verification: [25, 26]
+
+  windows:
+    frame_window_length: 50
+    frame_window_starts: [1, 51, 101, 151, 201, 251, 301, 351, 401, 451]
+    max_windows_per_video: 10
+    strict_non_overlapping: true
+    discard_tail_frames: true
+    first_frame_index: 1
+    require_at_least_frames: 500
+
+  manifest:
+    path_mode: relative_to_datasets_root
+    sample_id_prefix: real
+    target_state_field: target_state_id
+    deprecated_fields:
+      - state_id
+      - local_noise_level
+      - global_noise_type

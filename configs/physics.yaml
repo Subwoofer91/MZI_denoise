@@ -1,0 +1,61 @@
+physics:
+  image:
+    channels: 1
+    dtype: uint8
+    value_range: [0, 255]
+    train_value_range: [0.0, 1.0]
+    input_width: 1440
+    input_height: 1080
+    pad_to_width: 1440
+    pad_to_height: 1088
+    pad_mode: reflect
+    resize: false
+
+  center:
+    authority: "src/mzdenoise/intervention/central.py"
+    estimator: "RadialSymmetryCenterEstimator"
+    search_radius_px: 36.0
+    candidate_count: 37
+    downsample_max_side: 256
+    min_radius_px: 24.0
+    max_radius_px: 500.0
+    temperature: 0.004
+    gradient_power: 1.0
+    eps: 1.0e-6
+
+  s_cal:
+    authority: "src/mzdenoise/intervention/S_cal.py"
+    estimator: "DifferentiableSCalV2Estimator"
+    min_radius_px: 24.0
+    max_radius_px: 500.0
+    num_u: 1024
+    num_angles: 160
+    min_s_px2: 12000.0
+    max_s_px2: 18000.0
+    num_s_candidates: 801
+    temperature: 0.012
+    local_temperature: 0.006
+    local_window_px2: 420.0
+    trend_window: 161
+    smooth_window: 7
+    autocorr_weight: 1.0
+    second_lag_weight: 0.35
+    spectral_weight: 0.12
+    edge_softness_px: 2.0
+    eps: 1.0e-6
+
+  r2_fft:
+    center_source: differentiable_center
+    target_cache: true
+    min_radius_px: 20.0
+    max_radius_fraction: 0.48
+    num_angles: 128
+    num_u: 384
+    window: hann
+    drop_dc: true
+    eps: 1.0e-8
+    band:
+      source: target_s
+      lower_k0_ratio: 0.5
+      upper_k0_ratio: 2.0
+    distance: l1
