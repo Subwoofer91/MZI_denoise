@@ -1,0 +1,42 @@
+defaults:
+  - paths.yaml
+  - physics.yaml
+
+data:
+  source_type: real
+  raw_real_dir: "raw/real"
+  derived_real_dir: "derived/real"
+  target_table: "derived/real/ideal_targets.csv"
+  manifest_train_val: "manifests/local_ideal_train_val.csv"
+  manifest_test: "manifests/local_ideal_test.csv"
+
+  setup_splits:
+    setup_01: train
+    setup_02: train
+    setup_03: val
+    setup_04_test: test
+
+  clean_target_states: [1, 2]
+  train_video_states: [7, 8, 13, 14, 19, 20]
+  test_video_states: [13, 14]
+  verification_video_states: []
+  include_verification_videos: false
+
+  target_state_rule: odd_to_1_even_to_2
+  has_crystal_rule: even_state_ids
+  noise_groups:
+    local_only: [7, 8, 13, 14, 19, 20]
+
+  windows:
+    frame_window_length: 10
+    frame_window_starts: [1, 61, 121, 181, 241, 301, 361, 421, 481]
+    max_windows_per_video: 9
+    strict_non_overlapping: true
+    discard_tail_frames: true
+    first_frame_index: 1
+    require_at_least_frames: 490
+
+  manifest:
+    path_mode: relative_to_datasets_root
+    sample_id_prefix: real
+    target_state_field: target_state_id

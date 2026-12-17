@@ -1,0 +1,6 @@
+torch==2.5.1
+numpy>=1.26,<3
+opencv-python-headless>=4.10
+Pillow>=10
+PyYAML>=6
+scikit-image>=0.23
