@@ -1,0 +1,288 @@
+defaults:
+  - data_particle_solution.yaml
+
+run:
+  name: particle_solution_4060
+  run_root_pattern: "run_{index:04d}_particle_solution_4060"
+
+hardware:
+  profile: rtx4060_single_local
+  accelerator: "NVIDIA GeForce RTX 4060"
+  nodes: 1
+  gpus_per_node: 1
+  launcher: python_single_process
+
+seed:
+  global: 20260916
+  numpy: 20260916
+  torch: 20260916
+  cuda: 20260916
+  dataloader: 20260916
+  deterministic: false
+
+model:
+  name: unet_weighted_fusion
+  input_frames: 10
+  input_channels: 1
+  output_channels: 1
+  depth: 4
+  channels: [16, 32, 64, 96]
+  downsample: blurpool3_then_conv
+  downsample_blur_kernel_size: 3
+  upsample: bilinear_plus_conv
+  skip_fusion: concat_then_conv
+  output_activation: sigmoid
+  temporal:
+    fusion:
+      type: hybrid_highres_mean_lowres_weighted_softmax
+      highres_fusion: mean
+      weighted_levels: [F3, F4]
+      use_std: true
+      f4_gate_init_logit: -3.0
+  gradient_checkpointing: true
+
+physics:
+  center:
+    source: target_center
+  r2_profile:
+    center_source: target_center
+    min_radius_px: 24.0
+    max_radius_fraction: 0.46
+    num_angles: 128
+    num_u: 768
+    trend_window: 161
+    smooth_window: 1
+    eps: 1.0e-6
+  r2_fft:
+    center_source: target_center
+    target_cache: false
+    min_radius_px: 24.0
+    max_radius_fraction: 0.46
+    num_angles: 128
+    num_u: 512
+    window: hann
+    drop_dc: true
+    eps: 1.0e-8
+    band:
+      source: target_s
+      lower_k0_ratio: 0.70
+      upper_k0_ratio: 1.30
+    distance: l1
+  r2_periodic:
+    peak_search_lower_k0_ratio: 0.65
+    peak_search_upper_k0_ratio: 1.35
+    leakage_keep_lower_k0_ratio: 0.90
+    leakage_keep_upper_k0_ratio: 1.10
+    peak_temperature: 0.08
+    spectrum_power: 1.10
+    eps: 1.0e-8
+  inner_fft_periodic:
+    min_radius_px: 24.0
+    max_radius_fraction: 0.30
+    periods: 4.5
+    num_angles: 128
+    num_u: 512
+    smooth_window: 1
+    peak_search_lower_k0_ratio: 0.55
+    peak_search_upper_k0_ratio: 1.45
+    leakage_keep_lower_k0_ratio: 0.78
+    leakage_keep_upper_k0_ratio: 1.22
+    peak_temperature: 0.10
+    spectrum_power: 1.10
+    peak_weight: 1.0
+    spread_weight: 1.2
+    leakage_weight: 2.0
+    eps: 1.0e-8
+  r2_sector_periodic:
+    min_radius_px: 24.0
+    max_radius_fraction: 0.46
+    num_u: 512
+    trend_window: 161
+    smooth_window: 1
+    num_sectors: 8
+    angles_per_sector: 12
+    sector_margin_fraction: 0.05
+    peak_search_lower_k0_ratio: 0.65
+    peak_search_upper_k0_ratio: 1.35
+    leakage_keep_lower_k0_ratio: 0.90
+    leakage_keep_upper_k0_ratio: 1.10
+    peak_temperature: 0.08
+    spectrum_power: 1.10
+    eps: 1.0e-8
+
+loss:
+  alpha: 1.0
+  # Phase-local schedules below are the sole source of ramp weights.
+  pixel: L1
+  nonradial_stain:
+    kernel_size: 65
+    radius_bin_size_px: 8.0
+    min_radius_px: 0.0
+    max_radius_fraction: 0.48
+    beta: 0.010
+    radial_location: huber
+    robust_beta: 0.018
+    robust_iterations: 2
+    eps: 1.0e-6
+  s:
+    eval_eps: 1.0e-8
+
+optimizer:
+  type: AdamW
+  betas: [0.9, 0.999]
+  eps: 1.0e-8
+  weight_decay: 1.0e-4
+
+training:
+  initialization: random
+  batch_size: 1
+  amp:
+    enabled: true
+    precision: bf16
+  gradient_clip:
+    enabled: true
+    max_norm: 1.0
+  dataloader:
+    num_workers: 2
+    pin_memory: true
+    persistent_workers: true
+    prefetch_factor: 2
+    drop_last: false
+
+phase_order:
+  - particle_A_clean_low_warmup
+  - particle_B_low_mid_curriculum
+  - particle_C_full_concentration
+  - particle_D_hard_polish
+
+phases:
+  particle_A_clean_low_warmup:
+    dataset: particle_solution
+    trainable: all
+    epochs: 6
+    lr: 8.0e-5
+    noise_sampling:
+      clean: 0.50
+      concentration_01: 0.50
+    early_stop:
+      enabled: true
+      min_epochs: 4
+      post_ramp_observation_epochs: 0
+      patience: 2
+      min_delta_relative: 0.003
+    monitor:
+      metric: val_pixel
+
+  particle_B_low_mid_curriculum:
+    dataset: particle_solution
+    trainable: all
+    epochs: 5
+    lr: 4.0e-5
+    nonradial_stain: {start: 0.0, final: 0.080, ramp_epochs: 4}
+    noise_sampling:
+      clean: 0.20
+      concentration_01: 0.25
+      concentration_02: 0.25
+      concentration_03: 0.15
+      concentration_04: 0.15
+    early_stop:
+      enabled: true
+      min_epochs: 5
+      post_ramp_observation_epochs: 1
+      patience: 2
+      min_delta_relative: 0.003
+    monitor:
+      weighted:
+        val_nonradial_stain: 1.0
+        val_pixel: 0.25
+
+  particle_C_full_concentration:
+    dataset: particle_solution
+    trainable: all
+    epochs: 10
+    lr: 2.0e-5
+    inner_fft_periodic: {start: 0.0, final: 0.025, ramp_epochs: 6}
+    nonradial_stain: {start: 0.080, final: 0.100, ramp_epochs: 4}
+    periodic_peak: {start: 0.0, final: 0.020, ramp_epochs: 6}
+    periodic_spread: {start: 0.0, final: 0.080, ramp_epochs: 6}
+    periodic_leakage: {start: 0.0, final: 0.220, ramp_epochs: 6}
+    sector_periodic_peak: {start: 0.0, final: 0.030, ramp_epochs: 6}
+    sector_periodic_spread: {start: 0.0, final: 0.120, ramp_epochs: 6}
+    sector_periodic_leakage: {start: 0.0, final: 0.320, ramp_epochs: 6}
+    noise_sampling:
+      clean: 0.10
+      concentration_01: 0.09
+      concentration_02: 0.09
+      concentration_03: 0.09
+      concentration_04: 0.09
+      concentration_05: 0.09
+      concentration_06: 0.09
+      concentration_07: 0.09
+      concentration_08: 0.09
+      concentration_09: 0.09
+      concentration_10: 0.09
+    early_stop:
+      enabled: true
+      min_epochs: 8
+      post_ramp_observation_epochs: 1
+      patience: 3
+      min_delta_relative: 0.003
+    monitor:
+      weighted:
+        val_nonradial_stain: 0.70
+        val_sector_periodic_leakage: 0.80
+        val_periodic_leakage: 0.50
+        val_inner_fft_periodic: 0.25
+        val_pixel: 0.35
+
+  particle_D_hard_polish:
+    dataset: particle_solution
+    trainable: all
+    epochs: 5
+    lr: 8.0e-7
+    gamma: {start: 0.0, final: 0.015, ramp_epochs: 3}
+    inner_fft_periodic: {start: 0.025, final: 0.035, ramp_epochs: 3}
+    nonradial_stain: {start: 0.100, final: 0.080, ramp_epochs: 3}
+    periodic_peak: {start: 0.020, final: 0.030, ramp_epochs: 3}
+    periodic_spread: {start: 0.080, final: 0.120, ramp_epochs: 3}
+    periodic_leakage: {start: 0.220, final: 0.320, ramp_epochs: 3}
+    sector_periodic_peak: {start: 0.030, final: 0.040, ramp_epochs: 3}
+    sector_periodic_spread: {start: 0.120, final: 0.160, ramp_epochs: 3}
+    sector_periodic_leakage: {start: 0.320, final: 0.420, ramp_epochs: 3}
+    noise_sampling:
+      clean: 0.06
+      concentration_01: 0.06
+      concentration_02: 0.06
+      concentration_03: 0.06
+      concentration_04: 0.06
+      concentration_05: 0.08
+      concentration_06: 0.08
+      concentration_07: 0.10
+      concentration_08: 0.14
+      concentration_09: 0.15
+      concentration_10: 0.15
+    early_stop:
+      enabled: true
+      min_epochs: 5
+      post_ramp_observation_epochs: 0
+      patience: 2
+      min_delta_relative: 0.003
+    monitor:
+      weighted:
+        val_nonradial_stain: 0.70
+        val_sector_periodic_leakage: 0.80
+        val_periodic_leakage: 0.50
+        val_fft_objective: 0.35
+        val_inner_fft_periodic: 0.25
+        val_pixel: 0.35
+
+scheduler:
+  enabled: true
+  stage: particle_D_hard_polish
+  type: ReduceLROnPlateau
+  mode: min
+  factor: 0.5
+  patience: 2
+  threshold: 0.01
+  min_lr: 4.0e-7
+  monitor: val_metric

@@ -1,0 +1,36 @@
+defaults:
+  - paths.yaml
+  - physics.yaml
+
+data:
+  source_type: particle_solution
+  dataset_name: particle_solution
+  setup_id: setup_01
+  new_dir: "new"
+  raw_real_dir: "raw/real"
+  derived_real_dir: "derived/real"
+  target_table: "derived/real/ideal_targets.csv"
+  manifest_train_val: "manifests/particle_solution_train_val.csv"
+  manifest_test: "manifests/particle_solution_test.csv"
+
+  clean_target_states: [1, 2]
+  video_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+  target_state_rule: odd_to_1_even_to_2
+  has_crystal_rule: even_state_ids
+  concentration_rule: clean_1_2_then_pairs_3_4_5_6_increasing
+
+  windows:
+    frame_window_length: 10
+    split_frame_window_starts:
+      train: [1, 61, 121, 181, 241, 301, 361]
+      val: [421, 481]
+      test: [541]
+    strict_non_overlapping: true
+    discard_tail_frames: true
+    first_frame_index: 1
+    require_at_least_frames: 550
+
+  manifest:
+    path_mode: relative_to_datasets_root
+    sample_id_prefix: particle_solution
+    target_state_field: target_state_id

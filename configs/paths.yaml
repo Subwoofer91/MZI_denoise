@@ -1,0 +1,8 @@
+# Relative roots are resolved against the project directory.
+paths:
+  datasets_root: data
+  runs_root: runs
+  model_root: .
+  datasets_root_env: MZI_DATASETS_ROOT
+  runs_root_env: MZI_RUNS_ROOT
+  model_root_env: MZI_MODEL_ROOT

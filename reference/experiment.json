@@ -1,0 +1,59 @@
+{
+  "run": "run_0001_particle_solution_4060",
+  "date": "2026-09-19",
+  "setup": "setup_01",
+  "checkpoint": "particle_D_hard_polish_after_ramp_best.pt",
+  "original_sha256": "e741cccb410591ffddca3256033d45d77faeced8591453a6fbf19f96374328da",
+  "export_sha256": "cabcdd47b6603e8069f7405f84cfb06664a9aa090d2c1507997aba65b9a78a51",
+  "epoch": 26,
+  "parameters": 519160,
+  "state_dict_entries": 114,
+  "seed": 20260916,
+  "selection": {
+    "particle_A_clean_low_warmup": {
+      "after_ramp_best": 4,
+      "best_phase_metric": 4,
+      "best_image": 4,
+      "last": 6
+    },
+    "particle_B_low_mid_curriculum": {
+      "after_ramp_best": 10,
+      "best_phase_metric": 10,
+      "best_image": 11,
+      "last": 11
+    },
+    "particle_C_full_concentration": {
+      "after_ramp_best": 21,
+      "best_phase_metric": 21,
+      "best_image": 21,
+      "last": 21
+    },
+    "particle_D_hard_polish": {
+      "after_ramp_best": 26,
+      "best_phase_metric": 26,
+      "best_image": 23,
+      "last": 26
+    }
+  },
+  "sample_order_sha256": "256bd2f81f65bc668ee5fcdd7fa3cac7b9c621801dee5c8b01e553a2cd6fec5a",
+  "test1": {
+    "checkpoint_epoch": 26,
+    "amp": "bf16",
+    "window_length": 10,
+    "stride": 10,
+    "include_tail_window": true
+  },
+  "results": {
+    "training.csv": "Original training log (numerical fields, diagnostics not evaluated left blank)",
+    "val.csv": "Recomputed on the 44 validation windows using the exported epoch 26 model",
+    "test.csv": "Recomputed on the 22 internal test windows using the exported epoch 26 model",
+    "test1.csv": "Original 88 recording scores, recomputed with the export and matched exactly across 20 score columns"
+  },
+  "evaluation_environment": {
+    "python": "3.10.21",
+    "torch": "2.5.1+cu124",
+    "opencv": "5.0.0.93",
+    "device": "RTX 4060",
+    "amp": "bf16"
+  }
+}
